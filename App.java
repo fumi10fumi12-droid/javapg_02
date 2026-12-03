@@ -1,18 +1,17 @@
 import com.sun.net.httpserver.HttpServer; // Java標準の簡単なWebサーバー機能を読み込む
 import java.net.InetSocketAddress; // 接続先のポート番号を指定する機能を読み込む
 import java.net.URLDecoder; // URL形式の文字を元に戻す機能を読み込む
+import java.io.IOException; // ファイル書き込み時の例外を扱うために読み込む
 import java.nio.charset.StandardCharsets; // UTF-8など文字の形式を指定する機能を読み込む
+import java.nio.file.Files; // ファイルを読み書きする標準機能を読み込む
+import java.nio.file.Path; // ファイルの場所を表す標準機能を読み込む
 import java.util.ArrayList; // ArrayList（項目を追加できるリスト）を使うために読み込む
 import java.util.List; // List（項目を並べて扱う入れ物）を使うために読み込む
 public class App { // Appという名前のクラス（プログラムのまとまり）を作る
     static List<Todo> todos = new ArrayList<>(); // ★変更 Todoを保存するList（項目を並べる入れ物）をクラスで共有する
     static int nextId = 1; // ★変更 次にTodoへ割り当てる番号を1から始める
     public static void main(String[] args) throws Exception { // mainメソッド（実行開始場所）を作り、例外（実行時の問題）を呼び出し元へ渡す
-        todos.add(new Todo(nextId++, "牛乳を買う")); // ★変更 起動時のサンプルTodoを番号1で追加する
-        todos.add(new Todo(nextId++, "パンを買う")); // ★変更 起動時のサンプルTodoを番号2で追加する
-        Todo egg = new Todo(nextId++, "卵を買う"); // ★変更 起動時のサンプルTodoを番号2でeggに作る
-        egg.setDone(true); // ★変更 卵を買うTodoを完了済みにする
-        todos.add(egg); // ★変更 卵を買うTodoをListに追加する
+        load(); // 保存済みのtodos.csvを読み込んでTodo一覧を復元する
         HttpServer server = HttpServer.create(new InetSocketAddress(8080), 0); // 8080番ポート（通信の入口）でWebサーバーを用意する
         server.createContext("/", exchange -> { // 「/」へのアクセスを受け取る処理を直接書く
             String path = exchange.getRequestURI().getPath(); // アクセスされたパス（URLの一部）を取り出す
@@ -26,6 +25,7 @@ public class App { // Appという名前のクラス（プログラムのまと�
                 if (!title.isEmpty()) { // ★変更 titleが空文字でない場合だけ追加する
                     todos.add(new Todo(nextId, title)); // ★変更 次の番号とtitleでTodoを作ってListに追加する
                     nextId++; // ★変更 次に使う番号を1つ増やす
+                    save(); // 追加後のTodo一覧をtodos.csvへ保存する
                 } // 空でない場合の処理を閉じる
                 exchange.getResponseHeaders().set("Location", "/"); // 戻り先をトップページに指定する
                 exchange.sendResponseHeaders(303, -1); // 303（別のページへ移動する応答）を送る
@@ -39,6 +39,7 @@ public class App { // Appという名前のクラス（プログラムのまと�
                         for (Todo todo : todos) { // ★追加 Todoを1件ずつ調べる
                             if (todo.getId() == id) { // ★追加 Todoの番号が指定された番号と一致するか調べる
                                 todo.setDone(true); // ★追加 一致したTodoを完了済みにする
+                                save(); // 完了状態を変更したTodo一覧をtodos.csvへ保存する
                                 break; // ★追加 一致したTodoが見つかったので繰り返しを終える
                             } // ★追加 番号の確認を閉じる
                         } // ★追加 Todoを調べる繰り返しを閉じる
@@ -53,7 +54,9 @@ public class App { // Appという名前のクラス（プログラムのまと�
                 if (query != null && query.startsWith("id=") && query.length() > 3) { // ★追加 idがあり、値が空でないことを確認する
                     try { // ★追加 idを数に変える処理を試す
                         int id = Integer.parseInt(query.substring(3)); // ★追加 id=の後ろを数に変える
-                        todos.removeIf(todo -> todo.getId() == id); // ★追加 番号が一致するTodoをListから取り除く
+                        if (todos.removeIf(todo -> todo.getId() == id)) { // 番号が一致するTodoを取り除き、変更の有無を調べる
+                            save(); // 削除後のTodo一覧をtodos.csvへ保存する
+                        } // Todoが削除された場合の処理を閉じる
                     } catch (NumberFormatException e) { // ★追加 idが数字でないときは何も変更しない
                     } // ★追加 数字への変換処理を閉じる
                 } // ★追加 idがある場合の処理を閉じる
@@ -89,6 +92,36 @@ public class App { // Appという名前のクラス（プログラムのまと�
         server.start(); // Webサーバーの待ち受けを始める
         System.out.println("サーバー起動: http://localhost:8080 （止めるときは Ctrl+C）"); // 指定された起動メッセージをターミナルに表示する
     } // mainメソッド（実行する処理）を閉じる
+    static void save() { // Todo一覧をCSVファイルへ保存するメソッドを作る
+        List<String> lines = new ArrayList<>(); // CSVファイルへ書き出す行を入れるリストを用意する
+        for (Todo todo : todos) { // Todo一覧から1件ずつ取り出す
+            lines.add(todo.getId() + "," + (todo.isDone() ? "1" : "0") + "," + todo.getTitle()); // id,done,titleの順に1行を作る
+        } // Todo一覧を行に変換する繰り返しを閉じる
+        try { // ファイルへの書き込みを試す
+            Files.write(Path.of("todos.csv"), lines, StandardCharsets.UTF_8); // UTF-8でtodos.csvへ全件を書き出す
+        } catch (IOException e) { // 書き込みに失敗した場合を受け取る
+            throw new RuntimeException("todos.csvへの保存に失敗しました", e); // 保存失敗を実行時例外として知らせる
+        } // ファイル書き込み処理を閉じる
+    } // saveメソッドを閉じる
+    static void load() throws Exception { // CSVファイルからTodo一覧を読み込むメソッドを作る
+        Path file = Path.of("todos.csv"); // 読み込むtodos.csvの場所を用意する
+        if (!Files.exists(file)) { // ファイルがまだ存在しないか調べる
+            return; // ファイルが無い場合は空の一覧のまま戻る
+        } // ファイル有無の確認を閉じる
+        int maxId = 0; // 読み込んだ番号の最大値を記録する場所を用意する
+        for (String line : Files.readAllLines(file, StandardCharsets.UTF_8)) { // UTF-8でファイルの行を読み込む
+            String[] columns = line.split(",", 3); // 最初の2つのカンマでid、done、titleに分ける
+            if (columns.length != 3) { // 3項目そろっているか確認する
+                continue; // 形式が違う行は読み飛ばす
+            } // 行形式の確認を閉じる
+            int id = Integer.parseInt(columns[0]); // 1列目をTodoの番号に変換する
+            Todo todo = new Todo(id, columns[2]); // 番号と3列目のタイトルでTodoを作る
+            todo.setDone(columns[1].equals("1")); // 2列目が1なら完了済みにする
+            todos.add(todo); // 読み込んだTodoを一覧へ戻す
+            maxId = Math.max(maxId, id); // 次の番号を決めるため最大の番号を更新する
+        } // ファイル内の行を処理する繰り返しを閉じる
+        nextId = maxId + 1; // 最大番号の次を次回に使う番号へ設定する
+    } // loadメソッドを閉じる
 } // Appクラス（プログラムのまとまり）を閉じる
 class Todo { // ★変更 Todo1件の番号・タイトル・完了状態をまとめるクラスを作る
     private final int id; // ★変更 Todoの番号を保存する変更しないフィールド（データの置き場所）
