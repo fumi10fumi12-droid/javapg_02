@@ -32,15 +32,17 @@ public class App { // Appという名前のクラス（プログラムのまと�
             if (path.equals("/add") && method.equals("POST")) { // POST（送信方法）で/addに来たか調べる
                 String body = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8); // 送られた内容をUTF-8の文字列として受け取る
                 String title = formValue(body, "todo"); // URL形式のtitleを元に戻して取り出す
+                int addedId = -1; // 今回追加されたTodoの番号を記録する
                 String deadline = formValue(body, "deadline"); // フォームから締め切り日を取り出す
                 String category = normalizeCategory(formValue(body, "category")); // フォームからカテゴリを取り出して確認する
                 if (!title.isEmpty()) { // ★変更 titleが空文字でない場合だけ追加する
                     Todo todo = new Todo(nextId, title, deadline.isEmpty() ? null : deadline, category); // 番号、タイトル、締め切り日、カテゴリでTodoを作る
                     insertTodo(todo); // TodoをSQLiteへ登録する
                     todos.add(todo); // 画面表示用の一覧にもTodoを追加する
+                    addedId = todo.getId(); // 追加したTodoを画面でアニメーション表示する番号として記録する
                     nextId++; // 次に使う番号を1つ増やす
                 } // 空でない場合の処理を閉じる
-                exchange.getResponseHeaders().set("Location", "/"); // 戻り先をトップページに指定する
+                exchange.getResponseHeaders().set("Location", addedId > 0 ? "/?added=" + addedId : "/"); // 追加したTodoの番号付きで一覧へ戻す
                 exchange.sendResponseHeaders(303, -1); // 303（別のページへ移動する応答）を送る
                 exchange.close(); // このアクセスへの応答を閉じる
                 return; // この分岐を終えてハンドラを抜ける
@@ -131,7 +133,7 @@ public class App { // Appという名前のクラス（プログラムのまと�
                 if (editingTodo == null) { // 編集対象が見つかったか確認する
                     message = "<!DOCTYPE html><html lang='ja'><meta charset='UTF-8'><meta name='viewport' content='width=device-width, initial-scale=1'><body><p>Todoが見つかりませんでした。</p><a href='/'>一覧へ戻る</a></body></html>"; // 対象がないことと戻りリンクを表示する
                 } else { // 編集対象が見つかった場合
-                    message = "<!DOCTYPE html><html lang='ja'><head><meta charset='UTF-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>Todoを編集</title><script>try{if(localStorage.getItem('todo-theme')==='dark')document.documentElement.classList.add('dark-mode')}catch(e){}</script><style>body{margin:0;min-height:100vh;display:grid;place-items:center;padding:20px;background:linear-gradient(135deg,#e9f8f4,#eef4ff 55%,#f7f0ff);font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;color:#253a43}.edit-card{width:min(100%,520px);padding:34px;border:1px solid #dcece8;border-radius:24px;background:rgba(255,255,255,.94);box-shadow:0 22px 60px rgba(67,115,111,.14)}.eyebrow{margin:0 0 8px;color:#59a89a;font-size:12px;font-weight:800;letter-spacing:.14em}.edit-card h1{margin:0 0 24px;font-size:28px;letter-spacing:-.04em}.edit-card label{display:block;margin:15px 0 8px;color:#687f83;font-size:13px;font-weight:700}.edit-card input,.edit-card select{width:100%;padding:14px 15px;border:1px solid #cfe3df;border-radius:12px;outline:none;background:#fbfefd;color:#253a43;font:inherit}.edit-card input:focus,.edit-card select:focus{border-color:#62b9a8;box-shadow:0 0 0 4px rgba(98,185,168,.15)}.actions{display:flex;align-items:center;gap:10px;margin-top:22px}.actions button{padding:11px 20px;border:0;border-radius:11px;background:linear-gradient(135deg,#44a995,#568ed4);box-shadow:0 7px 16px rgba(68,169,149,.2);color:#fff;font:inherit;font-weight:750;cursor:pointer}.actions a{padding:10px 14px;border-radius:10px;color:#66808a;text-decoration:none;font-size:14px;font-weight:700}.actions a:hover{background:#eff7f5}@media(max-width:560px){.edit-card{padding:26px 21px}}html.dark-mode{color-scheme:dark;background:#141823}html.dark-mode body{background:linear-gradient(135deg,#202a32,#202337 55%,#30243a);color:#e9ebf6}html.dark-mode .edit-card{border-color:#42465a;background:rgba(29,32,47,.97);box-shadow:0 22px 60px rgba(0,0,0,.38)}html.dark-mode .edit-card h1{color:#f3f0ff}html.dark-mode .edit-card label{color:#afb5c6}html.dark-mode .edit-card input,html.dark-mode .edit-card select{border-color:#484b60;background:#262939;color:#eef0fa}html.dark-mode .actions a{color:#b7c3d1}.theme-toggle{display:block;margin:0 0 10px auto;padding:8px 13px;border:1px solid #e7e3fa;border-radius:999px;background:#f5f3ff;color:#6155b0;font-size:12px;font-weight:800;cursor:pointer}html.dark-mode .theme-toggle{border-color:#514b72;background:#302d49;color:#e0d9ff}</style></head><body><main class='edit-card'><p class='eyebrow'>TODO / RENAME</p><button id='theme-toggle' class='theme-toggle' type='button' aria-pressed='false'>🌙 ダーク</button><h1>タイトルを編集</h1><form method='post' action='/edit'><input type='hidden' name='id' value='" + editingTodo.getId() + "'><label for='title'>Todoの名前</label><input id='title' name='title' value='" + escapeHtml(editingTodo.getTitle()) + "' maxlength='200' required autofocus><label for='deadline'>締め切り日</label><input id='deadline' type='date' name='deadline' value='" + (editingTodo.getDeadline() == null ? "" : escapeHtml(editingTodo.getDeadline())) + "'><label for='category'>カテゴリ</label><select id='category' name='category'>" + categoryOptions(editingTodo.getCategory()) + "</select><div class='actions'><button type='submit'>変更を保存</button><a href='/'>キャンセル</a></div></form><script>const themeToggle=document.getElementById('theme-toggle');if(themeToggle){const updateThemeButton=function(){const isDark=document.documentElement.classList.contains('dark-mode');themeToggle.textContent=isDark?'☀️ ライト': '🌙 ダーク';themeToggle.setAttribute('aria-pressed',String(isDark))};updateThemeButton();themeToggle.addEventListener('click',function(){const isDark=!document.documentElement.classList.contains('dark-mode');document.documentElement.classList.toggle('dark-mode',isDark);try{localStorage.setItem('todo-theme',isDark?'dark':'light')}catch(e){}updateThemeButton()})}</script></main></body></html>"; // 爽やかな編集フォームにタイトル、締め切り日、カテゴリを表示する
+                    message = "<!DOCTYPE html><html lang='ja'><head><meta charset='UTF-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>Todoを編集</title><script>try{if(localStorage.getItem('todo-theme')==='dark')document.documentElement.classList.add('dark-mode');const d=localStorage.getItem('todo-design');if(['default','young-women','young-men','mid-men','mid-women','senior'].includes(d))document.documentElement.dataset.design=d;else document.documentElement.dataset.design='default'}catch(e){document.documentElement.dataset.design='default'}</script><style>body{margin:0;min-height:100vh;display:grid;place-items:center;padding:20px;background:linear-gradient(135deg,#e9f8f4,#eef4ff 55%,#f7f0ff);font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;color:#253a43}.edit-card{width:min(100%,520px);padding:34px;border:1px solid #dcece8;border-radius:24px;background:rgba(255,255,255,.94);box-shadow:0 22px 60px rgba(67,115,111,.14)}.eyebrow{margin:0 0 8px;color:#59a89a;font-size:12px;font-weight:800;letter-spacing:.14em}.edit-card h1{margin:0 0 24px;font-size:28px;letter-spacing:-.04em}.edit-card label{display:block;margin:15px 0 8px;color:#687f83;font-size:13px;font-weight:700}.edit-card input,.edit-card select{width:100%;padding:14px 15px;border:1px solid #cfe3df;border-radius:12px;outline:none;background:#fbfefd;color:#253a43;font:inherit}.edit-card input:focus,.edit-card select:focus{border-color:#62b9a8;box-shadow:0 0 0 4px rgba(98,185,168,.15)}.actions{display:flex;align-items:center;gap:10px;margin-top:22px}.actions button{padding:11px 20px;border:0;border-radius:11px;background:linear-gradient(135deg,#44a995,#568ed4);box-shadow:0 7px 16px rgba(68,169,149,.2);color:#fff;font:inherit;font-weight:750;cursor:pointer}.actions a{padding:10px 14px;border-radius:10px;color:#66808a;text-decoration:none;font-size:14px;font-weight:700}.actions a:hover{background:#eff7f5}@media(max-width:560px){.edit-card{padding:26px 21px}}html.dark-mode{color-scheme:dark;background:#141823}html.dark-mode body{background:linear-gradient(135deg,#202a32,#202337 55%,#30243a);color:#e9ebf6}html.dark-mode .edit-card{border-color:#42465a;background:rgba(29,32,47,.97);box-shadow:0 22px 60px rgba(0,0,0,.38)}html.dark-mode .edit-card h1{color:#f3f0ff}html.dark-mode .edit-card label{color:#afb5c6}html.dark-mode .edit-card input,html.dark-mode .edit-card select{border-color:#484b60;background:#262939;color:#eef0fa}html.dark-mode .actions a{color:#b7c3d1}.theme-toggle{display:block;margin:0 0 10px auto;padding:8px 13px;border:1px solid #e7e3fa;border-radius:999px;background:#f5f3ff;color:#6155b0;font-size:12px;font-weight:800;cursor:pointer}html.dark-mode .theme-toggle{border-color:#514b72;background:#302d49;color:#e0d9ff}</style></head><body><main class='edit-card'><p class='eyebrow'>TODO / RENAME</p><button id='theme-toggle' class='theme-toggle' type='button' aria-pressed='false'>🌙 ダーク</button><h1>タイトルを編集</h1><form method='post' action='/edit'><input type='hidden' name='id' value='" + editingTodo.getId() + "'><label for='title'>Todoの名前</label><input id='title' name='title' value='" + escapeHtml(editingTodo.getTitle()) + "' maxlength='200' required autofocus><label for='deadline'>締め切り日</label><input id='deadline' type='date' name='deadline' value='" + (editingTodo.getDeadline() == null ? "" : escapeHtml(editingTodo.getDeadline())) + "'><label for='category'>カテゴリ</label><select id='category' name='category'>" + categoryOptions(editingTodo.getCategory()) + "</select><div class='actions'><button type='submit'>変更を保存</button><a href='/'>キャンセル</a></div></form><script>const themeToggle=document.getElementById('theme-toggle');if(themeToggle){const updateThemeButton=function(){const isDark=document.documentElement.classList.contains('dark-mode');themeToggle.textContent=isDark?'☀️ ライト': '🌙 ダーク';themeToggle.setAttribute('aria-pressed',String(isDark))};updateThemeButton();themeToggle.addEventListener('click',function(){const isDark=!document.documentElement.classList.contains('dark-mode');document.documentElement.classList.toggle('dark-mode',isDark);try{localStorage.setItem('todo-theme',isDark?'dark':'light')}catch(e){}updateThemeButton()})}</script></main></body></html>"; // 爽やかな編集フォームにタイトル、締め切り日、カテゴリを表示する
                 } // 編集対象の有無による画面表示を閉じる
             } else if ((path.equals("/") || path.equals("/search")) && method.equals("GET")) { // 一覧または検索結果を表示する
                 todos = findAllTodos(); // 表示するTodoをSQLiteから取得する
@@ -158,6 +160,7 @@ public class App { // Appという名前のクラス（プログラムのまと�
                 String sort = "newest"; // 初期状態では新しいTodoを先に表示する
                 String categoryFilter = "all"; // 初期状態ではカテゴリを絞り込まない
                 boolean showCelebration = false; // 今回のページで祝福演出を出すかを記録する
+                int addedTodoId = -1; // 追加直後に動かすTodoの番号を記録する
                 String rawQuery = exchange.getRequestURI().getRawQuery(); // URLエンコードを保ったクエリ文字列を取得する
                 if (rawQuery != null) { // URLに表示条件が指定されているか調べる
                     for (String parameter : rawQuery.split("&")) { // クエリの各項目を分けて調べる
@@ -173,6 +176,8 @@ public class App { // Appという名前のクラス（プログラムのまと�
                             sort = value; // sortの値を保存する
                         } else if (key.equals("category")) { // カテゴリの項目か調べる
                             categoryFilter = value; // categoryの値を保存する
+                        } else if (key.equals("added")) { // 新しく追加されたTodoの番号か調べる
+                            try { addedTodoId = Integer.parseInt(value); } catch (NumberFormatException e) { addedTodoId = -1; } // 番号が数値なら保存し、不正なら無効にする
                         } else if (key.equals("celebrate") && value.equals("1")) { // 最後のTodo完了後の表示か調べる
                             showCelebration = true; // 祝福演出を表示する
                         } // クエリ項目の種類を閉じる
@@ -207,9 +212,6 @@ public class App { // Appという名前のクラス（プログラムのまと�
                     * { box-sizing: border-box; }
                     html { min-height: 100%; background: radial-gradient(ellipse at 12% 4%, #e5eaff 0, transparent 34%), radial-gradient(ellipse at 92% 92%, #fce7f3 0, transparent 32%), #f3f5fb; }
                     body { position: relative; max-width: 720px; margin: 56px auto; padding: 38px 42px 34px; border: 1px solid rgba(92, 103, 146, .12); border-radius: 26px; background: rgba(255, 255, 255, .94); box-shadow: 0 24px 70px rgba(43, 52, 92, .14); font-size: 16px; line-height: 1.55; }
-                    #add-flash { position: fixed; inset: 0; z-index: 9999; background: linear-gradient(120deg, #ff1744, #ff9100, #ffea00, #00e676, #00b0ff, #651fff, #ff1744); background-size: 250% 250%; opacity: 0; pointer-events: none; transition: opacity .12s ease; }
-                    #add-flash.active { opacity: 1; animation: rainbow-flow .85s linear infinite; }
-                    @keyframes rainbow-flow { 0% { background-position: 0% 50%; } 100% { background-position: 100% 50%; } }
                     #bulk-crash-overlay { position: fixed; inset: 0; z-index: 12000; overflow: hidden; opacity: 0; pointer-events: none; background: repeating-linear-gradient(0deg, rgba(255,255,255,.14) 0 2px, transparent 2px 8px), #050509; }
                     #bulk-crash-overlay::before, #bulk-crash-overlay::after { position: absolute; inset: 0; content: ""; }
                     #bulk-crash-overlay::before { background: linear-gradient(90deg, rgba(255,0,76,.55), transparent 38%, rgba(0,220,255,.48)); mix-blend-mode: screen; }
@@ -220,8 +222,14 @@ public class App { // Appという名前のクラス（プログラムのまと�
                     @keyframes bulk-crash-glitch { 0%,100% { opacity: 0; } 12% { opacity: .92; background-color: #050509; } 25% { opacity: .36; background-color: #f0004c; } 39% { opacity: .96; background-color: #000; } 53% { opacity: .48; background-color: #00bcd4; } 68% { opacity: .88; background-color: #08080d; } 84% { opacity: .22; background-color: #fff; } }
                     @keyframes bulk-crash-slice { 0%,100% { transform: none; clip-path: inset(0); } 18% { transform: translateX(-18px); clip-path: inset(12% 0 73%); } 34% { transform: translateX(22px); clip-path: inset(39% 0 43%); } 52% { transform: translateX(-12px); clip-path: inset(69% 0 17%); } 73% { transform: translateX(9px); clip-path: inset(24% 0 61%); } }
                     @keyframes bulk-crash-shake { 0%,100% { transform: translate(0); filter: none; } 15% { transform: translate(-10px,4px) skewX(-1deg); filter: contrast(1.8) saturate(2); } 30% { transform: translate(9px,-3px) skewX(1deg); filter: invert(.2) contrast(2); } 47% { transform: translate(-6px,2px); filter: grayscale(1) contrast(1.8); } 64% { transform: translate(5px,-2px); filter: hue-rotate(100deg); } 80% { transform: translate(-2px,1px); filter: contrast(1.25); } }
-                    li.disintegrating { z-index: 4; pointer-events: none; transform-origin: center; animation: todo-fade-shrink .78s ease-in forwards; }
-                    @keyframes todo-fade-shrink { 0% { opacity: 1; transform: scale(1); filter: blur(0); } 35% { opacity: .72; transform: scale(.82); filter: blur(.5px); } 70% { opacity: .28; transform: scale(.52); filter: blur(2px); } 100% { opacity: 0; transform: scale(.16); filter: blur(5px); } }
+                    .delete-particle-layer { position:fixed; inset:0; z-index:13000; overflow:hidden; pointer-events:none; }
+                    .delete-particle { position:absolute; display:block; border-radius:2px; opacity:1; animation:todo-particle-scatter .82s cubic-bezier(.16,.65,.35,1) var(--delay) forwards; will-change:transform,opacity; }
+                    @keyframes todo-particle-scatter { to { opacity:0; filter:blur(1.5px); transform:translate3d(var(--dx),var(--dy),0) rotate(var(--spin)) scale(.12); } }
+                    li.disintegrating { z-index:4; pointer-events:none; transform-origin:center; animation:todo-particle-source .8s ease-out forwards; }
+                    @keyframes todo-particle-source { 0% { opacity:1; transform:scale(1); filter:blur(0); } 28% { opacity:.82; transform:scale(.99); filter:blur(.3px); } 100% { opacity:0; transform:scale(.96); filter:blur(4px); } }
+                    .todo-arriving { z-index:120; opacity:0; transform-origin:center; }
+                    .todo-insertion-slot { position:fixed; z-index:110; display:grid; box-sizing:border-box; place-items:center; border:2px dashed var(--accent); border-radius:var(--radius); background:var(--accent-soft); color:var(--ink); font-size:14px; font-weight:800; letter-spacing:.04em; pointer-events:none; opacity:0; }
+                    @media (prefers-reduced-motion:reduce) { .todo-arriving { z-index:auto; opacity:1; } }
                     #celebration { position: fixed; inset: 0; z-index: 11000; display: none; align-items: center; justify-content: center; overflow: hidden; padding: 22px; background: radial-gradient(circle at 50% 35%, #5848a8 0, #211b48 54%, #090817 100%); color: #fff; text-align: center; }
                     #celebration.active { display: flex; animation: party-appear .45s ease-out both; }
                     .celebration-card { position: relative; z-index: 1; width: min(100%, 850px); padding: clamp(28px, 6vw, 54px); border: 1px solid rgba(255,255,255,.24); border-radius: 32px; background: rgba(255,255,255,.1); box-shadow: 0 30px 100px rgba(0,0,0,.35); backdrop-filter: blur(8px); }
@@ -345,9 +353,59 @@ public class App { // Appという名前のクラス（プログラムのまと�
                     html.dark-mode li a[href^='/delete']:hover { background: #5b3443; }
                     html.dark-mode body > p { border-color: #46495d; background: #282b3d; color: #bbc0d2; }
                     html.dark-mode .bulk-delete-button { border-color: #68424f; background: #392b36; color: #ffb1bb; }
+                    .design-picker { display: grid; grid-template-columns: repeat(auto-fit,minmax(145px,1fr)); gap: 8px; margin: 0 0 24px; }
+                    .design-picker-label { grid-column: 1 / -1; margin: 0; color: #596078; font-size: 14px; font-weight: 800; }
+                    .design-button { min-height: 48px; padding: 9px 11px; border: 1px solid #d9deea; border-radius: 12px; background: #fff; box-shadow: none; color: #30364b; font-size: 13px; line-height: 1.35; }
+                    .design-button:hover { transform: translateY(-1px); box-shadow: 0 4px 12px rgba(30,40,70,.1); }
+                    .design-button[aria-pressed='true'] { border: 2px solid #5552a3; background: #eeedff; color: #302b70; box-shadow: 0 0 0 2px rgba(85,82,163,.12); }
+                    .design-button:focus-visible { outline: 3px solid #246b8f; outline-offset: 3px; }
+                    html.dark-mode .design-picker-label { color: #e4e7f4; }
+                    html.dark-mode .design-button { border-color: #4c5065; background: #292c3e; color: #e4e7f4; }
+                    html.dark-mode .design-button[aria-pressed='true'] { border-color: #b9b2ff; background: #393451; color: #f5f2ff; }
+                    html[data-design='default'] { --page:#f3f5fb; --card:#fff; --ink:#20243a; --accent:#6659e8; --accent-soft:#eeebff; --line:#dfe3f0; --radius:16px; --font-size:16px; }
+                    html[data-design='young-women'] { --page:#fff3f8; --card:#fff; --ink:#38283a; --accent:#b33770; --accent-soft:#fde4ef; --line:#edc7d8; --radius:22px; --font-size:16px; }
+                    html[data-design='young-men'] { --page:#edf4f8; --card:#fff; --ink:#1f3041; --accent:#176b8c; --accent-soft:#dceef3; --line:#c8d9e2; --radius:12px; --font-size:16px; }
+                    html[data-design='mid-men'] { --page:#f1f3f6; --card:#fff; --ink:#202c3b; --accent:#263f62; --accent-soft:#e3e9f0; --line:#cbd3dc; --radius:10px; --font-size:17px; }
+                    html[data-design='mid-women'] { --page:#f7f3ec; --card:#fffdf8; --ink:#34352f; --accent:#55765f; --accent-soft:#e5eee5; --line:#d8d6c8; --radius:16px; --font-size:17px; }
+                    html[data-design='senior'] { --page:#fff; --card:#fff; --ink:#14263b; --accent:#075d73; --accent-soft:#e5f2f5; --line:#8c9aa7; --radius:9px; --font-size:19px; }
+                    html.dark-mode[data-design='default'] { --page:#12141e; --card:#1d202f; --ink:#e9ebf6; --accent:#8175e8; --accent-soft:#393451; --line:#484b60; }
+                    html.dark-mode[data-design='young-women'] { --page:#211923; --card:#302432; --ink:#fff0f6; --accent:#e77caf; --accent-soft:#493044; --line:#65445a; }
+                    html.dark-mode[data-design='young-men'] { --page:#14202a; --card:#202f3b; --ink:#edf7fb; --accent:#176b8c; --accent-soft:#253f4c; --line:#425967; }
+                    html.dark-mode[data-design='mid-men'] { --page:#151b24; --card:#232d3a; --ink:#f2f4f7; --accent:#263f62; --accent-soft:#303e50; --line:#4c5969; }
+                    html.dark-mode[data-design='mid-women'] { --page:#1e211d; --card:#2c302a; --ink:#f5f3e9; --accent:#55765f; --accent-soft:#374438; --line:#596354; }
+                    html.dark-mode[data-design='senior'] { --page:#101820; --card:#192633; --ink:#fff; --accent:#075d73; --accent-soft:#213d49; --line:#8499a6; }
+                    html[data-design] { color-scheme: light; background:var(--page) !important; color:var(--ink); }
+                    html.dark-mode[data-design] { color-scheme: dark; }
+                    html[data-design] body { border-color:var(--line); background:var(--card); color:var(--ink); font-size:var(--font-size); }
+                    html[data-design] .progress { background:var(--accent); box-shadow:none; }
+                    html[data-design] button:not(.theme-toggle):not(.design-button) { border-radius:var(--radius); background:var(--accent); box-shadow:none; }
+                    html[data-design] input, html[data-design] select { border-color:var(--line) !important; border-radius:var(--radius); color:var(--ink); }
+                    html[data-design] li { border-color:var(--line); border-radius:var(--radius); background:var(--card); color:var(--ink); }
+                    html[data-design] .filters, html[data-design] .sort-options { border-color:var(--line); background:var(--accent-soft); }
+                    html[data-design] .filters a.selected, html[data-design] .category-filters a.selected { border-color:var(--accent); background:var(--accent-soft); color:var(--ink); }
+                    html[data-design] .sort-options a.selected { background:var(--accent); color:#fff; }
+                    html[data-design='senior'] body { max-width:900px; line-height:1.75; }
+                    html[data-design='senior'] button, html[data-design='senior'] input, html[data-design='senior'] select, html[data-design='senior'] li a { min-height:48px; font-size:17px; }
+                    html[data-design='senior'] .filters a, html[data-design='senior'] .category-filters a { min-height:44px; font-size:15px; }
+                    html[data-design='senior'] .todo-title { font-weight:700; }
+                    html[data-design='young-men'] .brand-ja { color:var(--ink); -webkit-text-stroke:0; text-shadow:none; transform:none; }
+                    html[data-design='young-men'] .brand-signature { color:var(--ink); text-shadow:none; }
+                    html[data-design='mid-men'] .brand-ja { color:var(--ink); -webkit-text-stroke:0; text-shadow:none; transform:none; }
+                    html[data-design='mid-men'] .brand-signature { color:var(--ink); font-family:Georgia,serif; text-shadow:none; }
+                    html[data-design='mid-men'] .brand-todo { border-color:#c3a76a; border-radius:5px; background:#f5ecd5; box-shadow:none; color:#263f62; transform:none; }
+                    html[data-design='mid-women'] .brand-ja { color:var(--ink); -webkit-text-stroke:0; text-shadow:none; transform:none; }
+                    html[data-design='mid-women'] .brand-signature { color:var(--ink); text-shadow:none; }
+                    html[data-design='mid-women'] .brand-todo { border-color:#a8b9a3; border-radius:12px; background:#e5eee5; box-shadow:none; color:#405c47; transform:none; }
+                    html[data-design='senior'] .brand-ja { color:var(--ink); -webkit-text-stroke:0; text-shadow:none; transform:none; }
+                    html[data-design='senior'] .brand-signature { color:var(--ink); font-family:Georgia,serif; font-style:normal; text-shadow:none; }
+                    html[data-design='senior'] .brand-todo { border-color:#075d73; border-radius:5px; background:#e5f2f5; box-shadow:none; color:#14263b; transform:none; }
+                    html[data-design='senior'] .brand-heading { max-width:100%; gap:6px 10px; font-size:clamp(22px,4vw,32px); overflow-wrap:anywhere; }
+                    html[data-design='senior'] .brand-ja, html[data-design='senior'] .brand-todo { max-width:100%; white-space:normal; }
+                    html[data-design='senior'] .brand-signature { max-width:100%; white-space:normal; overflow-wrap:anywhere; font-size:.85em; letter-spacing:0; }
+                    html.dark-mode .brand-heading .brand-ja, html.dark-mode .brand-heading .brand-signature { color:#fff !important; -webkit-text-stroke:0 !important; text-shadow:0 2px 8px rgba(0,0,0,.72) !important; }
                     """; // CSS定義を閉じる
                 String linkPrefix = path.equals("/search") ? "/search?q=" + URLEncoder.encode(searchTerm, StandardCharsets.UTF_8) + "&" : "/?"; // 検索中は検索語を保つリンク先を用意する
-                String html = "<!DOCTYPE html><html><head><meta charset='UTF-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>エンジニア Kobayashi FuminoriのTODO</title><script>try{if(localStorage.getItem('todo-theme')==='dark')document.documentElement.classList.add('dark-mode')}catch(e){}</script><style>" + css + "</style></head><body><h1 class='brand-heading'><span class='brand-ja'>エンジニア</span><span class='brand-signature'>Kobayashi Fuminori</span><span class='brand-todo'>のTODO</span></h1><button id='theme-toggle' class='theme-toggle' type='button' aria-pressed='false'>🌙 ダーク</button><div class='progress'>✨ " + todos.size() + "件中 <strong>" + completedCount + "件</strong> 完了 ✨</div><form class='add-form' method='post' action='/add'><input name='todo' placeholder='次にやることを入力' aria-label='Todo' required><label class='date-field'>締め切り日<input type='date' name='deadline' aria-label='締め切り日'></label><label class='category-field'>カテゴリ<select name='category'>" + categoryOptions("other") + "</select></label><button>追加</button></form><form class='search-form' method='get' action='/search'><input type='search' name='q' value='" + escapeHtml(searchTerm) + "' placeholder='キーワードで検索' aria-label='キーワードで検索'><button type='submit'>検索</button><a class='clear-search' href='/'>クリア</a></form>"; // 完了数、Todo追加フォーム、検索欄を表示する
+                String html = "<!DOCTYPE html><html><head><meta charset='UTF-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>エンジニア Kobayashi FuminoriのTODO</title><script>try{if(localStorage.getItem('todo-theme')==='dark')document.documentElement.classList.add('dark-mode');const d=localStorage.getItem('todo-design');if(['default','young-women','young-men','mid-men','mid-women','senior'].includes(d))document.documentElement.dataset.design=d;else document.documentElement.dataset.design='default'}catch(e){document.documentElement.dataset.design='default'}</script><style>" + css + "</style></head><body><h1 class='brand-heading'><span class='brand-ja'>エンジニア</span><span class='brand-signature'>Kobayashi Fuminori</span><span class='brand-todo'>のTODO</span></h1><button id='theme-toggle' class='theme-toggle' type='button' aria-pressed='false'>🌙 ダーク</button><section class='design-picker' aria-label='画面デザインの選択'><p class='design-picker-label'>好きなデザインをワンタッチで選択（年齢・性別を問わず選べます）</p><button class='design-button' type='button' data-design-choice='default' aria-pressed='false'>標準</button><button class='design-button' type='button' data-design-choice='young-women' aria-pressed='false'>20〜30代女性向け · Soft Bloom</button><button class='design-button' type='button' data-design-choice='young-men' aria-pressed='false'>20〜30代男性向け · Urban Blue</button><button class='design-button' type='button' data-design-choice='mid-men' aria-pressed='false'>40〜60代男性向け · Classic Navy</button><button class='design-button' type='button' data-design-choice='mid-women' aria-pressed='false'>40〜60代女性向け · Warm Botanical</button><button class='design-button' type='button' data-design-choice='senior' aria-pressed='false'>70代以上向け · 大きく見やすく</button></section><div class='progress'>✨ " + todos.size() + "件中 <strong>" + completedCount + "件</strong> 完了 ✨</div><form class='add-form' method='post' action='/add'><input name='todo' placeholder='次にやることを入力' aria-label='Todo' required><label class='date-field'>締め切り日<input type='date' name='deadline' aria-label='締め切り日'></label><label class='category-field'>カテゴリ<select name='category'>" + categoryOptions("other") + "</select></label><button>追加</button></form><form class='search-form' method='get' action='/search'><input type='search' name='q' value='" + escapeHtml(searchTerm) + "' placeholder='キーワードで検索' aria-label='キーワードで検索'><button type='submit'>検索</button><a class='clear-search' href='/'>クリア</a></form>"; // 完了数、Todo追加フォーム、検索欄を表示する
                 html += "<nav class='filters' aria-label='Todoの表示切り替え'><a class='" + (filter.equals("all") ? "selected" : "") + "' href='" + linkPrefix + "filter=all&category=" + categoryFilter + "&sort=" + sort + "' aria-current='" + (filter.equals("all") ? "page" : "false") + "'>全部<span>" + todos.size() + "</span></a><a class='" + (filter.equals("active") ? "selected" : "") + "' href='" + linkPrefix + "filter=active&category=" + categoryFilter + "&sort=" + sort + "' aria-current='" + (filter.equals("active") ? "page" : "false") + "'>未完了<span>" + (todos.size() - completedCount) + "</span></a><a class='" + (filter.equals("done") ? "selected" : "") + "' href='" + linkPrefix + "filter=done&category=" + categoryFilter + "&sort=" + sort + "' aria-current='" + (filter.equals("done") ? "page" : "false") + "'>完了<span>" + completedCount + "</span></a></nav>"; // 件数付きのフィルターボタンを表示する
                 html += "<nav class='category-filters' aria-label='カテゴリで絞り込む'><a class='" + (categoryFilter.equals("all") ? "selected" : "") + "' href='" + linkPrefix + "filter=" + filter + "&category=all&sort=" + sort + "'>すべて</a><a class='" + (categoryFilter.equals("shopping") ? "selected" : "") + "' href='" + linkPrefix + "filter=" + filter + "&category=shopping&sort=" + sort + "'>🛒 買い物</a><a class='" + (categoryFilter.equals("work") ? "selected" : "") + "' href='" + linkPrefix + "filter=" + filter + "&category=work&sort=" + sort + "'>💼 仕事</a><a class='" + (categoryFilter.equals("life") ? "selected" : "") + "' href='" + linkPrefix + "filter=" + filter + "&category=life&sort=" + sort + "'>🏠 暮らし</a><a class='" + (categoryFilter.equals("other") ? "selected" : "") + "' href='" + linkPrefix + "filter=" + filter + "&category=other&sort=" + sort + "'>✦ その他</a></nav>"; // カテゴリごとの絞り込みボタンを表示する
                 html += "<div class='sortbar'><span class='sort-caption'>SORT BY</span><nav class='sort-options' aria-label='Todoの並び替え'><a class='" + (sort.equals("newest") ? "selected" : "") + "' href='" + linkPrefix + "filter=" + filter + "&category=" + categoryFilter + "&sort=newest' aria-current='" + (sort.equals("newest") ? "page" : "false") + "'>✦ 新しい順</a><a class='" + (sort.equals("name") ? "selected" : "") + "' href='" + linkPrefix + "filter=" + filter + "&category=" + categoryFilter + "&sort=name' aria-current='" + (sort.equals("name") ? "page" : "false") + "'>あ→ん 名前順</a></nav></div>"; // 絞り込み条件を保った並び替えボタンを表示する
@@ -365,7 +423,7 @@ public class App { // Appという名前のクラス（プログラムのまと�
                         String deadlineLabel = todo.getDeadline() == null || todo.getDeadline().isEmpty() ? "<span class='deadline none'>期限未設定</span>" : "<span class='deadline'>📅 " + escapeHtml(todo.getDeadline()) + "</span>"; // 締め切り日または未設定表示を作る
                         String categoryChip = "<span class='category-chip'>" + categoryLabel(todo.getCategory()) + "</span>"; // Todoのカテゴリを表示用ラベルにする
                         String completionLink = todo.isDone() ? "<a class='undo-link' href='/undo?id=" + todo.getId() + "'>未完に戻す</a>" : "<a href='/done?id=" + todo.getId() + "'>完了</a>"; // 完了状態に合わせて完了または取り消しリンクを作る
-                        html += "<li><div class='todo-info'><span class='todo-title'>" + escapeHtml(todo.getTitle()) + mark + "</span><div class='todo-meta'>" + categoryChip + deadlineLabel + "<span class='todo-illustration' aria-hidden='true'>" + todoIllustration(todo) + "</span></div></div> <a href='/edit?id=" + todo.getId() + "'>編集</a> " + completionLink + " <a href='/delete?id=" + todo.getId() + "'>削除</a></li>"; // 期限のすぐ右にTodo内容に合うイラストを表示する
+                        html += "<li" + (todo.getId() == addedTodoId ? " class='todo-arriving'" : "") + "><div class='todo-info'><span class='todo-title'>" + escapeHtml(todo.getTitle()) + mark + "</span><div class='todo-meta'>" + categoryChip + deadlineLabel + "<span class='todo-illustration' aria-hidden='true'>" + todoIllustration(todo) + "</span></div></div> <a href='/edit?id=" + todo.getId() + "'>編集</a> " + completionLink + " <a href='/delete?id=" + todo.getId() + "'>削除</a></li>"; // 新しいTodoだけ上からはめ込む動きを付けて一覧表示する
                     } // for文（同じ処理を繰り返す書き方）を閉じる
                     html += "</ul>"; // HTMLの一覧を閉じる
                 } // Todoの有無による表示を閉じる
@@ -373,7 +431,7 @@ public class App { // Appという名前のクラス（プログラムのまと�
                 if (showCelebration) { // 最後のTodoを完了した後だけ祝福画面を加える
                     html += "<div id='celebration' aria-hidden='true'><div class='party-confetti'></div><section class='celebration-card'><div class='celebration-stars'>✦ ✨ ✦</div><h2>CONGRATULATIONS!</h2><p>すべてのTODOが完了しました！</p><svg class='party-rainbow' viewBox='0 0 500 250' aria-hidden='true'><path d='M20 236 A230 230 0 0 1 480 236' fill='none' stroke='#ff595e' stroke-width='22'/><path d='M42 236 A208 208 0 0 1 458 236' fill='none' stroke='#ff924c' stroke-width='22'/><path d='M64 236 A186 186 0 0 1 436 236' fill='none' stroke='#ffca3a' stroke-width='22'/><path d='M86 236 A164 164 0 0 1 414 236' fill='none' stroke='#8ac926' stroke-width='22'/><path d='M108 236 A142 142 0 0 1 392 236' fill='none' stroke='#1982c4' stroke-width='22'/><path d='M130 236 A120 120 0 0 1 370 236' fill='none' stroke='#6a4c93' stroke-width='22'/></svg><div class='party-crowd'>🤡 👧🏻 👧🏼 👧🏽 👧🏾 👧🏿 🤡</div><p class='party-caption'>ピエロと女子たちがお祝い中！</p></section></div>"; // ピエロと女子たち、虹のアーチが祝う画面を表示する
                 } // 祝福画面の有無を閉じる
-                html += "<div id='add-flash' aria-hidden='true'></div><div id='bulk-crash-overlay' aria-hidden='true'></div>"; // 追加時の虹色と一括削除時のクラッシュ用オーバーレイを置く
+                html += "<div id='bulk-crash-overlay' aria-hidden='true'></div>"; // 追加時の虹色と一括削除時のクラッシュ用オーバーレイを置く
                 html += """
                     <script>
                     const themeToggle = document.getElementById('theme-toggle');
@@ -391,13 +449,60 @@ public class App { // Appという名前のクラス（プログラムのまと�
                             updateThemeButton();
                         });
                     }
-                    document.querySelector('.add-form').addEventListener('submit', function(event) {
-                        event.preventDefault();
-                        const form = event.currentTarget;
-                        document.getElementById('add-flash').classList.add('active');
-                        form.querySelector('button').disabled = true;
-                        window.setTimeout(function() { form.submit(); }, 820);
+                    const designButtons = document.querySelectorAll('[data-design-choice]');
+                    const activeDesign = document.documentElement.dataset.design || 'default';
+                    designButtons.forEach(function(button) {
+                        const selected = button.dataset.designChoice === activeDesign;
+                        button.setAttribute('aria-pressed', String(selected));
+                        button.addEventListener('click', function() {
+                            const design = button.dataset.designChoice;
+                            document.documentElement.dataset.design = design;
+                            designButtons.forEach(function(option) {
+                                option.setAttribute('aria-pressed', String(option === button));
+                            });
+                            try { localStorage.setItem('todo-design', design); } catch (e) {}
+                        });
                     });
+                    const arrivalUrl = new URL(window.location.href);
+                    if (arrivalUrl.searchParams.has('added')) {
+                        arrivalUrl.searchParams.delete('added');
+                        history.replaceState(null, '', arrivalUrl.pathname + (arrivalUrl.searchParams.toString() ? '?' + arrivalUrl.searchParams.toString() : '') + arrivalUrl.hash);
+                    }
+                    const arrivingTodo = document.querySelector('li.todo-arriving');
+                    if (arrivingTodo && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+                        const rect = arrivingTodo.getBoundingClientRect();
+                        const centerX = window.innerWidth / 2 - (rect.left + rect.width / 2);
+                        const centerY = window.innerHeight / 2 - (rect.top + rect.height / 2);
+                        const slot = document.createElement('div');
+                        slot.className = 'todo-insertion-slot';
+                        slot.textContent = '＋ ここに追加';
+                        slot.style.left = rect.left + 'px';
+                        slot.style.top = rect.top + 'px';
+                        slot.style.width = rect.width + 'px';
+                        slot.style.height = rect.height + 'px';
+                        document.body.appendChild(slot);
+                        slot.animate([
+                            { opacity: 0, transform: 'scale(.99)' },
+                            { opacity: .92, transform: 'scale(1)', offset: .12 },
+                            { opacity: .92, transform: 'scale(1)', offset: .83 },
+                            { opacity: 0, transform: 'scale(1.01)' }
+                        ], { duration: 4400, easing: 'linear', fill: 'both' });
+                        const arrivalAnimation = arrivingTodo.animate([
+                            { opacity: 0, transform: 'translate(' + centerX + 'px,' + centerY + 'px) scale(.78) rotate(-1.5deg)' },
+                            { opacity: 1, transform: 'translate(' + centerX + 'px,' + centerY + 'px) scale(1.04)', offset: .12 },
+                            { opacity: 1, transform: 'translate(' + centerX + 'px,' + centerY + 'px) scale(1)', offset: .55 },
+                            { opacity: 1, transform: 'translate(0,-10px) scale(.98)', offset: .77 },
+                            { opacity: 1, transform: 'translate(0,12px) scale(.95)', offset: .83 },
+                            { opacity: 1, transform: 'translate(0,-4px) scale(1.03)', offset: .89 },
+                            { opacity: 1, transform: 'translate(0,2px) scale(.995)', offset: .95 },
+                            { opacity: 1, transform: 'translate(0,0) scale(1)' }
+                        ], { duration: 4400, easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'both' });
+                        arrivalAnimation.onfinish = function() {
+                            arrivingTodo.classList.remove('todo-arriving');
+                            arrivalAnimation.cancel();
+                            slot.remove();
+                        };
+                    }
                     const bulkDeleteForm = document.querySelector('.bulk-delete-form');
                     if (bulkDeleteForm) {
                         bulkDeleteForm.addEventListener('submit', function(event) {
@@ -415,8 +520,34 @@ public class App { // Appという名前のクラス（プログラムのまと�
                             const row = link.closest('li');
                             if (!row || row.classList.contains('disintegrating')) return;
                             const destination = link.href;
+                            if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+                                window.location.href = destination;
+                                return;
+                            }
+                            const rect = row.getBoundingClientRect();
+                            const layer = document.createElement('div');
+                            layer.className = 'delete-particle-layer';
+                            layer.setAttribute('aria-hidden', 'true');
+                            document.body.appendChild(layer);
+                            const design = getComputedStyle(document.documentElement);
+                            const colors = [design.getPropertyValue('--accent').trim(), design.getPropertyValue('--accent-soft').trim(), design.getPropertyValue('--line').trim(), getComputedStyle(row).color].filter(Boolean);
+                            for (let i = 0; i < 48; i++) {
+                                const particle = document.createElement('i');
+                                const size = 4 + Math.random() * 5;
+                                particle.className = 'delete-particle';
+                                particle.style.left = (rect.left + Math.random() * rect.width) + 'px';
+                                particle.style.top = (rect.top + Math.random() * rect.height) + 'px';
+                                particle.style.width = size + 'px';
+                                particle.style.height = size + 'px';
+                                particle.style.background = colors[Math.floor(Math.random() * colors.length)];
+                                particle.style.setProperty('--dx', ((Math.random() - .5) * 170) + 'px');
+                                particle.style.setProperty('--dy', ((Math.random() - .72) * 150) + 'px');
+                                particle.style.setProperty('--spin', ((Math.random() - .5) * 540) + 'deg');
+                                particle.style.setProperty('--delay', (Math.random() * 100) + 'ms');
+                                layer.appendChild(particle);
+                            }
                             row.classList.add('disintegrating');
-                            window.setTimeout(function() { window.location.href = destination; }, 820);
+                            window.setTimeout(function() { layer.remove(); window.location.href = destination; }, 950);
                         });
                     });
                     const celebration = document.getElementById('celebration');

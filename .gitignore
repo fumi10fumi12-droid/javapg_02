@@ -1,0 +1,10 @@
+# 実行結果とローカルの個人データ
+.build/
+*.class
+.DS_Store
+todos.db*
+bloom.db*
+todos.csv
+backups/
+# エディター上で保存された旧版コピー（ビルド対象外）
+MY-BLOOM/App_1.java
